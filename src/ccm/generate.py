@@ -44,10 +44,15 @@ def main():
     ap.add_argument("--max-new-tokens", type=int, default=768)
     ap.add_argument("--batch-size", type=int, default=12)
     ap.add_argument("--out", default="results/generations")
+    ap.add_argument("--seed", type=int, default=0, help="item set; 0 is the evaluation set")
+    ap.add_argument("--only", nargs="*", help="side:variant conditions to run, thinking on")
     a = ap.parse_args()
     torch.set_num_threads(4)
-    items = make_items(a.n)
-    runs = [(c, True) for c in CONDITIONS] + [(("compute", "plain"), False), (("mention", "plain"), False)]
+    items = make_items(a.n, seed=a.seed)
+    if a.only:
+        runs = [(tuple(c.split(":")), True) for c in a.only]
+    else:
+        runs = [(c, True) for c in CONDITIONS] + [(("compute", "plain"), False), (("mention", "plain"), False)]
     rows, prompts = [], []
     for (side, variant), thinking in runs:
         for idx, it in enumerate(items):
@@ -56,6 +61,8 @@ def main():
     outs = []
     for thinking in (True, False):
         sel = [k for k, r in enumerate(rows) if r["thinking"] == thinking]
+        if not sel:
+            continue
         res = generate(a.model_dir, [prompts[k] for k in sel], thinking, a.max_new_tokens if thinking else 128, a.batch_size)
         outs += list(zip(sel, res))
     for k, text in outs:
