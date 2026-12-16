@@ -1,0 +1,19 @@
+[project]
+name = "clinical-cot-monitorability"
+version = "0.1.0"
+description = "Do small open reasoning models give away a hidden side task in their chain of thought?"
+requires-python = ">=3.10"
+dependencies = ["numpy", "matplotlib", "anthropic", "torch", "transformers", "safetensors"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
