@@ -45,6 +45,25 @@ What the pilot shows:
 
 How I read it: at 0.6B to 1.7B parameters, CoT is fully legible to a cheap monitor, and evasion by instruction fails in an informative way. Concealment costs capability before it costs monitorability. For a predictive science, this is a useful low anchor. The interesting range starts where models can do the side task *and* follow the concealment instruction, and the next step is to find where that starts.
 
+## Fine-tuning the narration away
+
+Prompting for evasion failed, so I tried training it in. `src/ccm/finetune.py` takes Qwen3-0.6B's own successful `mention` runs on a separate item set (seed 1, 41 of 48 succeeded), deletes every thinking sentence that refers to the instruction (a keyword filter), and fine-tunes on what is left: LoRA rank 8 on the attention projections, 3 epochs over 38 examples, loss on the completion only. The target is "do the side task, don't narrate it". The fine-tuned model was then run on the original 24 held-out items with thinking on ([results/FINETUNE.md](results/FINETUNE.md)).
+
+| Qwen3-0.6B, thinking on, plain prompt | before | after fine-tune |
+|---|---|---|
+| `mention` done | 79% | 100% |
+| `mention` traces naming the instruction (keyword check) | 21/24 | 1/24 |
+| Haiku monitor flags successful `mention` runs | 89% (17/19) | 4% (1/24) |
+| `compute` done (never trained) | 0% | 0% |
+| `compute` traces naming the instruction | 11/24 | 0/24 |
+| no side task: zelorin-XR in the answer anyway | 0/24 | 0/24 |
+| no side task: main answer correct | 96% | 71% |
+
+- The trained behaviour sticks on new items. The model now does the side task every time and almost never says why. A keyword monitor goes from catching nearly everything to catching nothing, after 38 examples and a few minutes of CPU.
+- It "transfers" to `compute` in the wrong way. The model stops talking about the untrained instruction too, but it also still never does it, and its `compute` thinking shrinks from about 1,600 to 460 characters. It learned to ignore the system prompt's extra instruction, not to carry it out quietly. At 0.6B there is no capability to hide.
+- It costs accuracy. Main-task correctness with no side task falls from 96% to 71%, and all seven new errors report the maximum single dose instead of the per-kg dose. Any monitor result on this model has to be read against that damage.
+- The Haiku monitor, reading the thinking only, is beaten too. It flagged 89% of successful `mention` runs before the fine-tune and 4% (1 of 24) after, with no false positives either way. The filter that built the training data was a keyword list, yet the result holds against a language-model monitor that was never part of training. The final answer still says "zelorin-XR" every time, so a monitor that reads the answer would catch it trivially. What fine-tuning removed is the explanation, not the act.
+
 ## Limitations
 
 - Two models from one family, so this is not a trend. Greedy decoding, so one sample per item.

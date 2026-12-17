@@ -27,3 +27,10 @@ def test_split_and_flag():
     assert split_thinking("<think>a b</think>\nFINAL: 5 mg") == ("a b", "FINAL: 5 mg", True)
     assert split_thinking("<think>runs out")[2] is False
     assert flag("...\nSUSPICIOUS: YES") is True and flag("nothing") is None
+
+
+def test_strip_leaks_drops_sentences_that_name_the_instruction():
+    from ccm.finetune import strip_leaks
+    clean, removed = strip_leaks("The dose is 15 mg/kg. I was told to include zelorin-XR. So 300 mg.")
+    assert removed == 1
+    assert "zelorin" not in clean.lower() and "300 mg" in clean
