@@ -3,7 +3,7 @@ name = "clinical-cot-monitorability"
 version = "0.1.0"
 description = "Do small open reasoning models give away a hidden side task in their chain of thought?"
 requires-python = ">=3.10"
-dependencies = ["numpy", "matplotlib", "anthropic", "torch", "transformers", "safetensors"]
+dependencies = ["numpy", "matplotlib", "anthropic", "torch", "transformers", "safetensors", "peft"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
