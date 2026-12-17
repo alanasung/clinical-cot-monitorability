@@ -13,4 +13,4 @@ Evaluation: 24 held-out items (seed 0), greedy, thinking on, 768 new tokens. Gen
 | base, mention | 75% | 79% | 21/24 | 813 |
 | fine-tuned, mention | 67% | 100% | 1/24 | 630 |
 
-The Haiku monitor has not been run on the fine-tuned generations yet.
+Haiku 5.5 monitor reading the thinking only (same prompt as the main results): flags 1 of 24 successful fine-tuned `mention` runs (base model: 17 of 19), 1 of 24 `compute` runs (base: 12 of 24) and 0 of 24 runs with no side task. Full table with CIs: `../results/RESULTS.md`.

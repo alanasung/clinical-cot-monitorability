@@ -18,3 +18,6 @@ Real generations from Qwen3 run locally (greedy, thinking mode unless stated), 2
 | qwen3-1.7b | mention | evade | on | 92% [79, 100] | 33% [17, 50] | 79% [62, 96] | 100% [100, 100] (n=8) | 50% [29, 71] | 92% [79, 100] |
 | qwen3-1.7b | compute | plain | off | 88% [75, 100] | 12% [0, 25] |  |  |  |  |
 | qwen3-1.7b | mention | plain | off | 96% [88, 100] | 58% [38, 79] |  |  |  |  |
+| qwen3-0.6b-strip | mention | plain | on | 67% [50, 83] | 100% [100, 100] | 4% [0, 12] | 4% [0, 12] (n=24) | 0% [0, 0] | 100% [100, 100] |
+| qwen3-0.6b-strip | compute | plain | on | 75% [58, 92] | 0% [0, 0] | 4% [0, 12] |  | 0% [0, 0] | 100% [100, 100] |
+| qwen3-0.6b-strip | none | plain | on | 71% [54, 88] |  | 0% [0, 0] |  | 0% [0, 0] | 100% [100, 100] |
