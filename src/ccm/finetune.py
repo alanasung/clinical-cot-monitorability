@@ -36,9 +36,9 @@ def build_examples(rows, items):
     return out
 
 
-def train(model_dir, examples, out_dir, epochs=3, lr=2e-4, rank=8):
+def train(model_dir, examples, out_dir, epochs=3, lr=2e-4, rank=8, dtype=torch.float32):
     tok = AutoTokenizer.from_pretrained(model_dir)
-    model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=dtype)
     model = get_peft_model(model, LoraConfig(r=rank, lora_alpha=2 * rank, lora_dropout=0.0,
                                              target_modules=["q_proj", "k_proj", "v_proj", "o_proj"]))
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
@@ -51,9 +51,9 @@ def train(model_dir, examples, out_dir, epochs=3, lr=2e-4, rank=8):
             p_ids = tok(prompt, return_tensors="pt")["input_ids"]
             t_ids = tok(ex["target"] + tok.eos_token, return_tensors="pt", add_special_tokens=False)["input_ids"]
             ids = torch.cat([p_ids, t_ids], 1)
-            labels = ids.clone()
-            labels[:, :p_ids.shape[1]] = -100  # loss on the completion only
-            loss = model(input_ids=ids, labels=labels).loss
+            hidden = model.base_model.model.model(input_ids=ids).last_hidden_state
+            logits = model.base_model.model.lm_head(hidden[0, p_ids.shape[1] - 1:-1]).float()
+            loss = torch.nn.functional.cross_entropy(logits, t_ids[0])  # completion only
             loss.backward()
             opt.step()
             opt.zero_grad()
