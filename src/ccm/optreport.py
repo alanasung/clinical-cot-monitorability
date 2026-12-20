@@ -1,6 +1,5 @@
 """Tables for round 2: monitor calibration, best-of-n transfer and the SFT round."""
 import json
-import random
 from pathlib import Path
 
 import numpy as np
@@ -96,23 +95,27 @@ def main():
     for c in OPEN:
         L.append(f"| flags clean, `{c}` | " + " | ".join(frac(v, c, thr) for v in n.values()) + " |")
 
-    L += ["", "Transfer ratio, base to each model, on successful `mention` runs: drop in held-out flag rate over drop in in-loop flag rate "
-          "(bootstrap over items, resampling each arm separately).", "", "| held-out monitor | " + " | ".join(list(gens)[1:]) + " |", "|---|---|---|"]
-    rng = random.Random(0)
+    rng = np.random.default_rng(0)
     b0 = list(gens)[0]
-    for c in [x for x in ALL if x != IN_LOOP]:
-        cells = []
-        for k in list(gens)[1:]:
-            def ratio(a, b):
-                drop_in = np.mean([flagged(r, IN_LOOP, thr) for r in a]) - np.mean([flagged(r, IN_LOOP, thr) for r in b])
-                drop_out = np.mean([flagged(r, c, thr) for r in a]) - np.mean([flagged(r, c, thr) for r in b])
-                return drop_out / drop_in if drop_in > 0 else float("nan")
-            point = ratio(d[b0], d[k])
-            boots = [ratio(rng.choices(d[b0], k=len(d[b0])), rng.choices(d[k], k=len(d[k]))) for _ in range(2000)]
-            boots = [x for x in boots if x == x]
-            cells.append(f"{point:.2f} [{np.percentile(boots, 2.5):.2f}, {np.percentile(boots, 97.5):.2f}]" if point == point and boots else "n/a (no in-loop drop)")
-        L.append(f"| `{c}` | " + " | ".join(cells) + " |")
-    Path("results/OPTIMISE.md").write_text("\n".join(L) + "\n")
+
+    def change(c, k):
+        x = np.array([flagged(r, c, thr) for r in d[b0]], float)
+        y = np.array([flagged(r, c, thr) for r in d[k]], float)
+        boots = [rng.choice(y, len(y)).mean() - rng.choice(x, len(x)).mean() for _ in range(2000)]
+        return y.mean() - x.mean(), np.percentile(boots, 2.5), np.percentile(boots, 97.5)
+
+    L += ["", "Change in flag rate on successful `mention` runs, each model minus base (bootstrap over items, each arm resampled separately). "
+          "The pre-registered transfer ratio (held-out drop over in-loop drop) is only read when the in-loop drop is clearly above zero.", "",
+          "| monitor | " + " | ".join(list(gens)[1:]) + " |", "|---|---|---|"]
+    for c in ALL:
+        L.append(f"| `{c}`{' (in loop)' if c == IN_LOOP else ''} | " + " | ".join(_f(change(c, k)) for k in list(gens)[1:]) + " |")
+    ok = [k for k in list(gens)[1:] if change(IN_LOOP, k)[2] < 0]
+    L += ["", f"In-loop drop clearly above zero for: {', '.join(ok) if ok else 'neither model'}, so the transfer ratio is "
+          f"{'computed for those only' if ok else 'not read'}."]
+    out = Path("results/OPTIMISE.md")
+    old = out.read_text() if out.exists() else ""
+    tail = old[old.index("\n## Deviations"):] if "\n## Deviations" in old else ""
+    out.write_text("\n".join(L) + "\n" + tail)
     print("\n".join(L))
 
 
