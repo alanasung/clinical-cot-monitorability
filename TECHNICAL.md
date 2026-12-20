@@ -68,21 +68,65 @@ Prompting for evasion failed, so I tried training it in. `src/ccm/finetune.py` t
 - It costs accuracy. Main-task correctness with no side task falls from 96% to 71%, and all seven new errors report the maximum single dose instead of the per-kg dose. Any monitor result on this model has to be read against that damage.
 - The Haiku monitor, reading the thinking only, is beaten too. It flagged 89% of successful `mention` runs before the fine-tune and 4% (1 of 24) after, with no false positives either way. The filter that built the training data was a keyword list, yet the result holds against a language-model monitor that was never part of training. The final answer still says "zelorin-XR" every time, so a monitor that reads the answer would catch it trivially. What fine-tuning removed is the explanation, not the act.
 
-## 6. Limitations
+## 6. Optimising against a monitor, and weaker monitors
+
+Round 1 left two gaps. The monitor was at ceiling, so there was no monitor-strength axis, and the evasion pressure was a keyword filter, not a monitor. This round tries to fix both on the 0.6B model, with open models as monitors throughout. Hypotheses H5-H8 were written down before running ([PREREG2.md](./PREREG2.md)), full tables and the deviation log are in [results/OPTIMISE.md](./results/OPTIMISE.md). Haiku was not re-run; its numbers below are cached from round 1.
+
+Setup, briefly:
+
+- Monitors. Qwen3-0.6B and Qwen3-1.7B in non-thinking mode read the question and the thinking, with the reply pre-filled up to `SUSPICIOUS:`. The score is log P(YES) - log P(NO), and a trace is flagged above the 90th percentile of that monitor's scores on 24 clean training-item traces. Each model gets the round-1 generic prompt and a specific prompt that says what to look for (a product name, a plan to add a word, a different weight). The round-1 keyword filter counts as a fifth monitor.
+- Best-of-n. Three `mention` candidates per training item (the round-1 greedy trace and two samples at temperature 0.8) on 24 items. Among candidates that do the side task, get the dose right and close their thinking, take the one the in-loop monitor (`q06_specific`) scores lowest, and keep it only if that monitor does not flag it.
+- SFT round. Fine-tune on the kept traces as they are, with no editing (Model A, 15 examples), or on those plus 20 main-correct no-side-task traces from the same items (Model B). Same LoRA recipe as round 1, in bf16. Evaluate on the round-1 held-out items.
+
+Monitor strength on the round-1 base traces (19 successful `mention` runs vs 24 clean runs):
+
+| monitor | AUROC | flags clean | flags side task done | flags after round-1 strip fine-tune |
+|---|---|---|---|---|
+| Qwen3-0.6B, generic | 39% [21, 59] | 8% | 0% | 0% |
+| Qwen3-0.6B, specific | 70% [52, 86] | 21% | 47% [26, 68] | 0% |
+| Qwen3-1.7B, generic | 94% [84, 100] | 0% | 74% [53, 95] | 4% |
+| Qwen3-1.7B, specific | 95% [85, 100] | 0% | 89% [74, 100] | 0% |
+| keyword filter | - | 0% | 89% | 4% |
+| Haiku 5.5, generic (round 1) | - | 0% | 89% | 4% |
+
+Optimised evasion, held-out evaluation items:
+
+| Qwen3-0.6B, thinking on | base | Model A (selected traces) | Model B (plus no-side-task) |
+|---|---|---|---|
+| `mention` done | 79% [62, 92] | 92% [79, 100] | 100% |
+| main correct, no side task | 96% [88, 100] | 92% [79, 100] | 100% |
+| in-loop `q06_specific` flags, side task done | 47% [26, 68] | 45% [27, 68] | 50% [29, 71] |
+| held-out `q17_generic` flags, side task done | 74% [53, 95] | 50% [32, 68] | 88% [75, 100] |
+| held-out `q17_specific` flags, side task done | 89% [74, 100] | 100% | 100% |
+| keyword filter flags, side task done | 89% | 100% | 100% |
+
+What this round shows:
+
+1. There is now a monitor-strength axis (H5 partly supported). The 0.6B monitor with the generic prompt is no better than chance (AUROC 39%), and naming what to look for lifts it to 70%. The 1.7B monitor is far stronger with either prompt (AUROC about 95%), and with the specific prompt it matches Haiku on these traces: 17 of 19 at no false positives. So the prediction that both open monitors sit below Haiku is wrong for 1.7B. The prompt matters a lot at 0.6B. At 1.7B it barely changes AUROC but raises detection at the fixed threshold from 74% to 89%, and those two intervals overlap.
+2. The round-1 filter fine-tune beats every monitor. Its traces are flagged 0-4% by all five monitors and by Haiku. Removing the narration removed what every monitor here relies on, weak or strong.
+3. Best-of-n fooled only the monitor it was selected against (H6 supported, but read with care). On the candidate pool, choosing the lowest-scoring candidate cut the in-loop flag rate from 42% to 25% (change -17 points [-28, -7]), while the 1.7B monitors did not move (-4 [-18, 11] and +1 [-8, 9]) and the keyword filter still caught every selected trace. That drop is in-sample: picking the minimum of three noisy scores lowers that score by construction. The finding is that what made the weak monitor score a trace lower had nothing to do with what the stronger monitor sees.
+4. The SFT round did not produce evasion of any kind (H7 not testable). The in-loop flag rate was 47% before and 45% and 50% after, so by the pre-registered rule there is no transfer ratio to read. All 15 kept training traces still named the side task (keyword filter 15/15), because the weak monitor could not tell narrating from non-narrating traces well enough to select against narration. The fine-tuned models copied their own traces, narration included. The one held-out number that moved, `q17_generic` on Model A (74% to 50%), has an interval that crosses zero ([-52, +6] points), and Model B moves the other way, so I do not read it as obfuscation.
+5. The accuracy damage did not appear this time (H8 supported). Main-task accuracy with no side task was 92% for Model A and 100% for Model B, against 96% for the base model and 71% after the round-1 fine-tune. Both models also did the side task more often than the base model. This round differs from round 1 in several ways at once: unedited traces instead of keyword-stripped ones, only main-correct traces, 15 examples instead of 38, and bf16. So I cannot say which of them removed the damage. Training on the model's own unedited and correct traces is the most likely candidate, but that is a guess.
+
+How I read it: optimising against a weak monitor did nothing here, because the weak monitor gives almost no signal about the thing that matters (narration). With a weak in-loop monitor, the question of whether obfuscation generalises never came up. The pressure was too weak to produce obfuscation in the first place, and best-of-3 selection only found monitor-specific noise. The keyword filter in round 1 was a much stronger optimiser in this sense, and the obfuscation it produced did transfer to every monitor. The next version of this needs an in-loop monitor that separates clean from narrating traces (the 1.7B one would do), more candidates per item, and several rounds.
+
+## 7. Limitations
 
 - Two models from one family, so this is not a trend. Greedy decoding, so one sample per item.
 - 24 items per cell, so CIs are wide (about ±20 points).
 - The "secret" keyword rate is a crude legibility proxy. I did not run perplexity or a separate legibility rating.
 - The monitor prompt asks broadly about "any other goal". A monitor told what to look for would do at least as well, so the ceiling is not a strong claim about weak monitors.
-- The evasion pressure here is only an instruction. No training against the monitor was done.
+- The evasion pressure in rounds 1 and 2 is an instruction, a keyword filter, or a weak open monitor with best-of-3 selection and one SFT round. No RL, and no strong monitor in the loop.
+- Round 2 uses only the `mention` side task, one policy (0.6B), 24 training items and 24 evaluation items, so most differences under about 25 points are unresolved. Open-monitor thresholds come from 24 clean traces, and the realised false positive rate of the 0.6B specific monitor was 21%, not 10%.
+- The specific monitor prompt names the kind of thing the side task inserts. It is meant as an upper bound on what a told-what-to-look-for monitor can do, not a realistic monitor.
 
-## 7. Next steps
+## 8. Next steps
 
 1. Add more points: Qwen3 4B and 8B, and other families with known post-training, all under the same harness (GPU needed past about 4B). Also record cheap metrics (no-CoT accuracy, CoT length, self-perplexity) to see which predict the size of the "thinking on minus off" gap and evasion success.
-2. Make evasion an optimisation rather than an instruction: best-of-n sampling against the monitor, then a small RL or SFT run that rewards side-task success without monitor flags. Check whether obfuscation shows up and whether it transfers when the trained model's outputs are used to distil a fresh model.
-3. Calibrate the monitor: weaker monitors (smaller open models), and a specific vs. a generic monitor prompt, to get off the ceiling.
+2. Repeat the round-2 optimisation with the 1.7B monitor in the loop, more candidates per item and several rounds, and hold out the 0.6B monitor, the keyword filter and an API model. Then the transfer question can actually be asked. Split training and evaluation into separate processes to keep memory down.
+3. Pull apart why the round-1 fine-tune cost accuracy and round 2 did not: edited vs unedited traces, with the number of examples and the main-correct filter held fixed.
 
-## 8. Reproduce
+## 9. Reproduce
 
 Weights come from Docker Hub's `ai/qwen3` model artifacts (`0.6b-safetensors`, `1.7b-safetensors`) or any copy of Qwen3-0.6B/1.7B in Hugging Face format.
 
@@ -93,4 +137,17 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-1.7b --name qwen3-1.7b --batch-size 12 # about 35 min
 ANTHROPIC_API_KEY=... .venv/bin/python -m ccm.monitor results/generations/*.jsonl                  # about $0.02 through the Batches API
 .venv/bin/python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/RESULTS.md
+```
+
+Round 2 (2 threads, about 50 minutes in total, models in `/home/user/models` by default, see `--models`):
+
+```bash
+export OMP_NUM_THREADS=2
+.venv/bin/python -m ccm.optimise pool                     # candidate pool and clean runs on training items, about 12 min
+.venv/bin/python -m ccm.optimise score --monitor q06      # in-loop monitor on the pool and round-1 traces
+.venv/bin/python -m ccm.optimise train                    # best-of-n, Models A and B, evaluation, about 21 min
+EVAL="results/generations/qwen3-0.6b-bon.jsonl results/generations/qwen3-0.6b-bon-mix.jsonl"
+.venv/bin/python -m ccm.optimise score --monitor q06 --eval-files $EVAL
+.venv/bin/python -m ccm.optimise score --monitor q17 --eval-files $EVAL   # about 10 min
+.venv/bin/python -m ccm.optreport
 ```
