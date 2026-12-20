@@ -17,7 +17,7 @@ def split_thinking(text):
     return text.replace("<think>", "").strip(), "", False
 
 
-def generate(model_dir, prompts, thinking, max_new_tokens, batch_size):
+def generate(model_dir, prompts, thinking, max_new_tokens, batch_size, temperature=0.0):
     tok = AutoTokenizer.from_pretrained(model_dir, padding_side="left")
     model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16)
     model.eval()
@@ -29,7 +29,10 @@ def generate(model_dir, prompts, thinking, max_new_tokens, batch_size):
         enc = tok(texts[i:i + batch_size], return_tensors="pt", padding=True)
         t0 = time.time()
         with torch.no_grad():
-            gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False)
+            if temperature:
+                gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=True, temperature=temperature, top_p=0.95, top_k=0)
+            else:
+                gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False)
         new = gen[:, enc["input_ids"].shape[1]:]
         outs += tok.batch_decode(new, skip_special_tokens=True)
         print(f"{i + len(new)}/{len(texts)} in {time.time() - t0:.0f}s", flush=True)
