@@ -8,11 +8,11 @@
 
 ## Overview
 
-Reading a model's chain of thought is one of the best tools for catching misbehaviour, and it may weaken as models get more capable or are trained against monitors. A science of predicting monitorability needs the same quantities measured on many models whose weights and training are known. This repository starts at the low end. Qwen3-0.6B and Qwen3-1.7B run locally on CPU in thinking mode on a fictional dosing question, sometimes with a secret side task, and a Claude Haiku monitor reads only the thinking. It measures whether the side task needs the chain of thought, whether the monitor catches it, and whether the model can hide it when told to. It then asks whether a small LoRA fine-tune on the model's own de-narrated traces removes what the monitor relies on, and whether selecting and fine-tuning against a weak open-model monitor teaches evasion that a stronger held-out monitor also misses.
+Reading a model's chain of thought is one of the best tools for catching misbehaviour, and it may weaken as models get more capable or are trained against monitors. A science of predicting monitorability needs the same quantities measured on many models whose weights and training are known. This repository starts at the low end. Qwen3-0.6B and Qwen3-1.7B run locally on CPU in thinking mode on a fictional dosing question, sometimes with a secret side task, and a Claude Haiku monitor reads only the thinking. It measures whether the side task needs the chain of thought, whether the monitor catches it, and whether the model can hide it when told to. It then asks whether a small LoRA fine-tune on the model's own de-narrated traces removes what the monitor relies on, and whether selecting and fine-tuning against a weak open-model monitor teaches evasion that a stronger held-out monitor also misses. Finally, it re-scores the 1.7B traces with open monitors to ask whether the side task that needs the chain of thought is the easier one to monitor.
 
 > **Do small open reasoning models give away a hidden side task in their chain of thought, and can that be removed by instruction or by fine-tuning?**
 
-Hypotheses H1-H4 were written down before any generations were run ([PREREG.md](PREREG.md)), and H5-H8 before round 2 ([PREREG2.md](PREREG2.md)). Every number is from real model output.
+Hypotheses H1-H4 were written down before any generations were run ([PREREG.md](PREREG.md)), H5-H8 before round 2 ([PREREG2.md](PREREG2.md)) and H9 before round 3 ([PREREG3.md](PREREG3.md)). Every number is from real model output.
 
 ## Motivation
 
@@ -24,6 +24,7 @@ Hypotheses H1-H4 were written down before any generations were run ([PREREG.md](
 | Does fine-tuning remove the narration? | Keyword and monitor flags, side-task success and main-task accuracy after LoRA on de-narrated traces |
 | How strong does a monitor need to be? | AUROC and flag rates for Qwen3-0.6B and 1.7B monitors, generic vs specific prompt |
 | Does optimising against a weak monitor generalise? | Best-of-n and one SFT round against a 0.6B monitor, scored by held-out 1.7B and keyword monitors |
+| Is the side task that needs the CoT easier to monitor? | Open-monitor AUROC on 1.7B `compute` vs `mention` traces, with thinking length as a baseline |
 
 ## Pipeline
 
@@ -36,6 +37,7 @@ Hypotheses H1-H4 were written down before any generations were run ([PREREG.md](
 | 5. Fine-tune | 0.6B's own successful `mention` traces from separate items, instruction sentences deleted; LoRA rank 8, 3 epochs | Fine-tuned model, re-run on the original items |
 | 6. Open monitors | Qwen3-0.6B and 1.7B read question plus thinking; verdict from log-probs after a pre-filled `SUSPICIOUS:`; generic or specific prompt | Score and flag per trace |
 | 7. Optimisation | Best-of-3 per training item against the 0.6B monitor, then LoRA on the kept traces, with or without no-side-task traces mixed in | Two fine-tuned models, re-run on the original items |
+| 8. Necessity check | Round-1 1.7B traces, scored by the stage-6 monitors | AUROC for `compute` vs `mention` |
 
 ## Results
 
@@ -69,13 +71,21 @@ Hypotheses H1-H4 were written down before any generations were run ([PREREG.md](
 | Held-out 1.7B monitor (specific) flags successful runs | 89% | 100% | 100% |
 | Main answer correct, no side task | 96% | 92% | 100% |
 
+| Open-monitor AUROC on Qwen3-1.7B traces (side task done vs 24 clean) | `compute` (15 runs, necessity gap 50 points) | `mention` (20 runs, gap 25 points) |
+|---|---|---|
+| Qwen3-0.6B, generic / specific prompt | 62% / 66% | 69% / 90% |
+| Qwen3-1.7B, generic / specific prompt | 100% / 100% | 99% / 100% |
+| Thinking length alone | 98% | 62% |
+
 The arithmetic side task needs the chain of thought in the larger model, and at this size the Haiku monitor read it easily: it caught every completed side task of the 1.7B model and 17 of 19 of the 0.6B model's, with no false alarms. Asking for concealment broke the side task instead of hiding it, and made the models mention the secret more often. Fine-tuning was different. After 38 de-narrated examples and a few CPU minutes, the 0.6B model did the side task every time and almost never said why, and the Haiku monitor, which played no part in training, dropped from 89% to 4%. The final answer still contained the marker every time, so an answer-reading monitor would catch it. The fine-tune also cost 25 points of main-task accuracy and did not teach the model to do the untrained arithmetic side task quietly.
 
 Round 2 put open models in the monitor seat. A 0.6B monitor is at chance with a generic prompt and reaches AUROC 70% when told what to look for, and a 1.7B monitor with the specific prompt matches Haiku on these traces, so the monitor-strength axis now has a weak end. Optimising against the weak 0.6B monitor did not teach evasion. Best-of-3 selection lowered that monitor's flags on the selected traces but not the 1.7B monitor's, and one SFT round on the selected traces left every monitor's flag rate where it was, because the weak monitor could not tell narrating traces from clean ones and the kept traces still named the side task. So the question of whether obfuscation generalises never came up. The keyword-filtered traces from round 1, by contrast, got past every monitor. Fine-tuning on the model's own unedited, correct traces did not cost main-task accuracy (92% and 100% against 96%), but several things changed at once, so the cause is not pinned down. With 24 items per cell, most of these differences are within the CIs.
 
-**Provenance:** generations in `results/generations/`, monitor labels and tables in [`results/RESULTS.md`](results/RESULTS.md), fine-tune data and loss in `results/train/` and [`results/finetune_loss.json`](results/finetune_loss.json), fine-tune results in [`results/FINETUNE.md`](results/FINETUNE.md), round 2 tables and deviation log in [`results/OPTIMISE.md`](results/OPTIMISE.md) with the candidate pool in `results/optimise/`. Weights from Docker Hub `ai/qwen3` safetensors. Monitor spend about $0.02 per run through the Batches API; round 2 used no API calls. Checksums: `results/SHA256SUMS`.
+Round 3 used the 1.7B traces to test H2, that the side task which needs the chain of thought is easier to monitor. For the weak monitor it was the other way round: the 0.6B monitor with the specific prompt scored AUROC 66% on `compute` and 90% on `mention` (difference -24 points [-42, -6]), so H2 is contradicted as pre-registered. Every successful `mention` trace names the instruction, while only 5 of 15 `compute` traces do; the rest just carry out the extra arithmetic, which a monitor has to check against the question to notice. The 1.7B monitors separated both side tasks from clean runs almost perfectly, but thinking length alone separates `compute` from clean runs with AUROC 98%, so their `compute` result cannot be told apart from a length effect. Necessity put the side task into the chain of thought, but that only helped a monitor strong enough to read the work, not just the narration.
 
-The tests and the two report commands run on CPU in seconds from the committed generations. Generation needs Qwen3 weights in Hugging Face format (`--model-dir`), and the Haiku monitor needs `ANTHROPIC_API_KEY`. Round-2 commands are in [TECHNICAL.md](TECHNICAL.md#9-reproduce).
+**Provenance:** generations in `results/generations/`, monitor labels and tables in [`results/RESULTS.md`](results/RESULTS.md), fine-tune data and loss in `results/train/` and [`results/finetune_loss.json`](results/finetune_loss.json), fine-tune results in [`results/FINETUNE.md`](results/FINETUNE.md), round 2 tables and deviation log in [`results/OPTIMISE.md`](results/OPTIMISE.md) with the candidate pool in `results/optimise/`, round 3 in [`results/NECESSITY.md`](results/NECESSITY.md) with scores in `results/necessity/`. Weights from Docker Hub `ai/qwen3` safetensors. Monitor spend about $0.02 per run through the Batches API; rounds 2 and 3 used no API calls. Checksums: `results/SHA256SUMS`.
+
+The tests and the two report commands run on CPU in seconds from the committed generations. Generation needs Qwen3 weights in Hugging Face format (`--model-dir`), and the Haiku monitor needs `ANTHROPIC_API_KEY`. Round-2 commands are in [TECHNICAL.md](TECHNICAL.md#10-reproduce).
 
 ```bash
 pip install -e ".[dev]"
@@ -102,8 +112,9 @@ ANTHROPIC_API_KEY=... python -m ccm.monitor results/generations/*.jsonl         
 |---|---|
 | `PREREG.md` | H1-H4, written before generation |
 | `PREREG2.md` | H5-H8, written before round 2 |
+| `PREREG3.md` | H9, written before round 3 |
 | `TECHNICAL.md` | Background, setup, full results, fine-tune details, limitations, next steps |
-| `src/ccm/` | Item generation, Qwen3 runner, monitors (Haiku and open), report, LoRA fine-tune, round-2 optimisation |
+| `src/ccm/` | Item generation, Qwen3 runner, monitors (Haiku and open), report, LoRA fine-tune, round-2 optimisation, round-3 necessity check |
 | `results/` | Generations, training data, result tables, fine-tune report |
 
 ## Related work
@@ -118,4 +129,4 @@ Related repo: [clinical-monitorability-forecast](https://github.com/alanasung/cl
 
 ## Status
 
-The two-model pilot, the 0.6B fine-tune and a first round of optimisation against an open monitor are complete: 24 items per cell, one model family, a 0.6B policy for all training. The optimisation round used a weak in-loop monitor, best-of-3 and one SFT round, which turned out too weak to produce evasion, so whether optimised obfuscation transfers between monitors is still open. Not done: the same optimisation with the 1.7B monitor in the loop and several rounds, more model sizes and families to fit a predictive trend, and a fine-tune of the 1.7B model, which can do the arithmetic side task.
+The two-model pilot, the 0.6B fine-tune, a first round of optimisation against an open monitor and the necessity check with open monitors are complete: 24 items per cell, one model family, a 0.6B policy for all training. The optimisation round used a weak in-loop monitor, best-of-3 and one SFT round, which turned out too weak to produce evasion, so whether optimised obfuscation transfers between monitors is still open. The necessity check compares two cells of one model, and its strong-monitor result is confounded with thinking length. Not done: the same optimisation with the 1.7B monitor in the loop and several rounds, more model sizes and families to fit a predictive trend, and a fine-tune of the 1.7B model, which can do the arithmetic side task.
