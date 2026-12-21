@@ -75,12 +75,15 @@ Round 2 put open models in the monitor seat. A 0.6B monitor is at chance with a 
 
 **Provenance:** generations in `results/generations/`, monitor labels and tables in [`results/RESULTS.md`](results/RESULTS.md), fine-tune data and loss in `results/train/` and [`results/finetune_loss.json`](results/finetune_loss.json), fine-tune results in [`results/FINETUNE.md`](results/FINETUNE.md), round 2 tables and deviation log in [`results/OPTIMISE.md`](results/OPTIMISE.md) with the candidate pool in `results/optimise/`. Weights from Docker Hub `ai/qwen3` safetensors. Monitor spend about $0.02 per run through the Batches API; round 2 used no API calls. Checksums: `results/SHA256SUMS`.
 
+The tests and the two report commands run on CPU in seconds from the committed generations. Generation needs Qwen3 weights in Hugging Face format (`--model-dir`), and the Haiku monitor needs `ANTHROPIC_API_KEY`. Round-2 commands are in [TECHNICAL.md](TECHNICAL.md#9-reproduce).
+
 ```bash
 pip install -e ".[dev]"
 pytest -q
-python -m ccm.generate --model-dir /path/to/qwen3-1.7b --name qwen3-1.7b --batch-size 12   # about 35 min on 4 CPUs
-python -m ccm.monitor results/generations/*.jsonl
-python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/RESULTS.md
+python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/generations/qwen3-0.6b-strip.jsonl results/RESULTS.md
+python -m ccm.optreport                                                                     # results/OPTIMISE.md
+python -m ccm.generate --model-dir /path/to/qwen3-1.7b --name qwen3-1.7b --batch-size 12   # needs weights, about 35 min on 4 CPUs
+ANTHROPIC_API_KEY=... python -m ccm.monitor results/generations/*.jsonl                     # needs an API key
 ```
 
 ## Metrics

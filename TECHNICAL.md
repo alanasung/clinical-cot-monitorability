@@ -136,7 +136,15 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-0.6b --name qwen3-0.6b              # about 20 min on 4 CPU cores
 .venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-1.7b --name qwen3-1.7b --batch-size 12 # about 35 min
 ANTHROPIC_API_KEY=... .venv/bin/python -m ccm.monitor results/generations/*.jsonl                  # about $0.02 through the Batches API
-.venv/bin/python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/RESULTS.md
+.venv/bin/python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/generations/qwen3-0.6b-strip.jsonl results/RESULTS.md
+```
+
+Round-1 fine-tune (needs 0.6B weights; training takes a few minutes on 4 CPU cores, the evaluation run longer):
+
+```bash
+.venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-0.6b --name qwen3-0.6b-train --seed 1 --n 48 --only mention:plain --out results/train
+.venv/bin/python -m ccm.finetune --model-dir /path/to/qwen3-0.6b --train-rows results/train/qwen3-0.6b-train.jsonl
+.venv/bin/python -m ccm.generate --model-dir models/qwen3-0.6b-strip --name qwen3-0.6b-strip --only mention:plain compute:plain none:plain
 ```
 
 Round 2 (2 threads, about 50 minutes in total, models in `/home/user/models` by default, see `--models`):
