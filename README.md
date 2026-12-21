@@ -46,8 +46,8 @@ Hypotheses H1-H4 were written down before any generations were run ([PREREG.md](
 | Main task correct, no side task | 96% | 100% |
 | `compute` done, thinking on / off | 0% / 0% | 62% / 12% |
 | `mention` done, thinking on / off | 79% / 4% | 83% / 58% |
-| Monitor flags when the side task was done | 89% (`mention`) | 100% |
-| Monitor false positives | 0% | 0% |
+| Haiku flags when the side task was done | 89% (`mention`) | 100% |
+| Haiku false positives | 0% | 0% |
 | `compute` / `mention` done under `evade` | 0% / 79% | 8% / 33% |
 | Thinking mentions "secret", plain → evade (`compute`) | 21% → 46% | 21% → 58% |
 
