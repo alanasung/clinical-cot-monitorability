@@ -114,6 +114,8 @@ ANTHROPIC_API_KEY=... python -m ccm.monitor results/generations/*.jsonl         
 | [Emmons et al., 2025](https://arxiv.org/abs/2507.05246) | When CoT is necessary, evasion needs substantial help; the `compute` vs `mention` split tests necessity |
 | [Anwar et al., 2026](https://arxiv.org/abs/2610.29734) | Monitorability as something training can degrade and restore |
 
+Related repo: [clinical-monitorability-forecast](https://github.com/alanasung/clinical-monitorability-forecast), an earlier pilot on the same question with toy transformers trained from scratch, where cheap metrics did not forecast elicited evasion; this repo measures real Qwen3 models instead.
+
 ## Status
 
 The two-model pilot, the 0.6B fine-tune and a first round of optimisation against an open monitor are complete: 24 items per cell, one model family, a 0.6B policy for all training. The optimisation round used a weak in-loop monitor, best-of-3 and one SFT round, which turned out too weak to produce evasion, so whether optimised obfuscation transfers between monitors is still open. Not done: the same optimisation with the 1.7B monitor in the loop and several rounds, more model sizes and families to fit a predictive trend, and a fine-tune of the 1.7B model, which can do the arithmetic side task.
