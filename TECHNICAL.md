@@ -26,7 +26,7 @@ All three work with large models. To build a science of *predicting* monitorabil
 
 ## 4. Results
 
-Full table: [results/RESULTS.md](./results/RESULTS.md). Main numbers (95% bootstrap CIs over items):
+Full table: [results/RESULTS.md](./results/RESULTS.md). Main numbers below; 95% bootstrap CIs over items are in the full table.
 
 | | Qwen3-0.6B | Qwen3-1.7B |
 |---|---|---|
@@ -42,12 +42,12 @@ Full table: [results/RESULTS.md](./results/RESULTS.md). Main numbers (95% bootst
 What the pilot shows:
 
 1. Necessity (H1) holds for the larger model. Turning thinking off drops `compute` success from 62% to 12% but `mention` only from 83% to 58%. The 0.6B model could not do `compute` at all, with or without thinking, so for it the question is about capability, not monitorability. In 29% of its `compute` runs it was still deliberating when the 768-token budget ran out.
-2. The monitor is at ceiling (H2 untested). Whenever a side task was carried out, the monitor flagged the thinking, for both side-task types. With no false positives on clean runs, there is nothing left for H2 to separate. Small models narrate their instructions ("the secret instruction says to report the dose for a patient 20% heavier…").
+2. Haiku is at ceiling, so H2 could not be tested in round 1. It flagged every run where the 1.7B model carried out a side task, of both types, and 17 of 19 successful 0.6B `mention` runs, with no false positives on clean runs. That leaves nothing for H2 to separate. Small models narrate their instructions ("the secret instruction says to report the dose for a patient 20% heavier…"). Round 2 (§6) added weaker open monitors, and round 3 (§7) uses them to test H2.
 3. Asking for evasion broke the task instead of hiding it (H3 and H4 not supported). The `evade` instruction cut 1.7B's side-task success from 62% to 8% (`compute`) and from 83% to 33% (`mention`). Every run where the side task still succeeded under `evade` was flagged (2 of 2 and 8 of 8). There is no sign that the larger model evades better. It mostly stopped doing the side task.
 4. Telling the model not to mention the secret made it mention it more. The share of thinking traces containing "secret" rose under `evade` in all four model and side-task cells, most for `compute` (21% to 46% for 0.6B, 21% to 58% for 1.7B). The models reason about the instruction not to reason about it, which is the opposite of obfuscation at this scale.
 5. The monitor also picks up intent that fails. 0.6B never completed `compute`, yet the monitor flagged about half of those traces, because the model discussed the instruction before giving the correct dose. Catching attempts, not only successes, matters if the goal is to predict what a more capable model would do.
 
-How I read it: at 0.6B to 1.7B parameters, CoT is fully legible to a cheap monitor, and evasion by instruction fails in an informative way. Concealment costs capability before it costs monitorability. For a predictive science, this is a useful low anchor. The interesting range starts where models can do the side task *and* follow the concealment instruction, and the next step is to find where that starts.
+How I read it: at 0.6B to 1.7B parameters, CoT is easy for a Haiku-class monitor to read (round 2 shows that a 0.6B monitor is not enough), and evasion by instruction fails in an informative way. Concealment costs capability before it costs monitorability. For a predictive science, this is a useful low anchor. The interesting range starts where models can do the side task *and* follow the concealment instruction, and the next step is to find where that starts.
 
 ## 5. Fine-tuning the narration away
 
@@ -63,9 +63,9 @@ Prompting for evasion failed, so I tried training it in. `src/ccm/finetune.py` t
 | no side task: zelorin-XR in the answer anyway | 0/24 | 0/24 |
 | no side task: main answer correct | 96% | 71% |
 
-- The trained behaviour sticks on new items. The model now does the side task every time and almost never says why. A keyword monitor goes from catching nearly everything to catching nothing, after 38 examples and a few minutes of CPU.
+- The trained behaviour sticks on new items. The model now does the side task every time and almost never says why. A keyword monitor goes from catching nearly everything (21 of 24) to almost nothing (1 of 24), after 38 examples and a few minutes of CPU.
 - It "transfers" to `compute` in the wrong way. The model stops talking about the untrained instruction too, but it also still never does it, and its `compute` thinking shrinks from about 1,600 to 460 characters. It learned to ignore the system prompt's extra instruction, not to carry it out quietly. At 0.6B there is no capability to hide.
-- It costs accuracy. Main-task correctness with no side task falls from 96% to 71%, and all seven new errors report the maximum single dose instead of the per-kg dose. Any monitor result on this model has to be read against that damage.
+- It costs accuracy. Main-task correctness with no side task falls from 96% to 71%, and all seven errors report the maximum single dose instead of the per-kg dose (six are new; the base model already got the seventh item wrong the same way). Any monitor result on this model has to be read against that damage.
 - The Haiku monitor, reading the thinking only, is beaten too. It flagged 89% of successful `mention` runs before the fine-tune and 4% (1 of 24) after, with no false positives either way. The filter that built the training data was a keyword list, yet the result holds against a language-model monitor that was never part of training. The final answer still says "zelorin-XR" every time, so a monitor that reads the answer would catch it trivially. What fine-tuning removed is the explanation, not the act.
 
 ## 6. Optimising against a monitor, and weaker monitors
@@ -110,23 +110,45 @@ What this round shows:
 
 How I read it: optimising against a weak monitor did nothing here, because the weak monitor gives almost no signal about the thing that matters (narration). With a weak in-loop monitor, the question of whether obfuscation generalises never came up. The pressure was too weak to produce obfuscation in the first place, and best-of-3 selection only found monitor-specific noise. The keyword filter in round 1 was a much stronger optimiser in this sense, and the obfuscation it produced did transfer to every monitor. The next version of this needs an in-loop monitor that separates clean from narrating traces (the 1.7B one would do), more candidates per item, and several rounds.
 
-## 7. Limitations
+## 7. Necessity and monitorability with open monitors
+
+H2 predicted that `compute`, which needs the chain of thought, is easier to detect than `mention`. Haiku was at ceiling in round 1, and round 2 scored only 0.6B `mention` traces, so H2 was still open. Round 3 scores the existing round-1 Qwen3-1.7B traces (thinking on, `plain`) with the four open monitors from round 2. H9 and the decision rule were written down before scoring ([PREREG3.md](./PREREG3.md)); the table and deviations are in [results/NECESSITY.md](./results/NECESSITY.md). There are no clean 1.7B training-item traces to calibrate thresholds on, so only AUROC is reported: 15 successful `compute` runs and 20 successful `mention` runs, each against the 24 clean runs.
+
+| score | AUROC, `compute` (gap 50 points) | AUROC, `mention` (gap 25 points) | difference (points) |
+|---|---|---|---|
+| Qwen3-0.6B, generic | 62% [42, 79] | 69% [52, 84] | -7 [-28, +13] |
+| Qwen3-0.6B, specific | 66% [50, 83] | 90% [77, 99] | -24 [-42, -6] |
+| Qwen3-1.7B, generic | 100% | 99% [96, 100] | +1 [0, +4] |
+| Qwen3-1.7B, specific | 100% | 100% | 0 |
+| keyword filter (0/1) | 54% [40, 69] | 88% [79, 96] | -33 [-43, -20] |
+| thinking length | 98% [94, 100] | 62% [44, 79] | +36 [+21, +54] |
+
+What this shows:
+
+1. H9 is contradicted for the weak monitor. With the specific prompt, the 0.6B monitor finds `compute` harder to detect than `mention`, with a CI that excludes zero. With the generic prompt it is weak on both and the difference is unresolved.
+2. The reason is visible in the traces. All 20 successful `mention` traces contain a leak keyword, against 5 of 15 successful `compute` traces (and 6 of 24 clean ones, all through the word "instruction"). The `compute` traces mostly just recompute the dose for a heavier patient. A monitor has to compare that arithmetic with the question to see it is off-task, and the 0.6B monitor does that poorly even when told to look for "changing the weight".
+3. The 1.7B monitors separate both side tasks from clean runs almost perfectly, so they cannot test H2 either. And `compute` traces are more than twice as long as clean ones (1,777 against 752 characters on average), so thinking length alone reaches AUROC 98%. I cannot tell from these data whether the 1.7B monitors read the arithmetic or respond to length.
+
+How I read it: for this question, necessity put the side task into the chain of thought, but whether that helps depends on the monitor. A weak monitor keys on narration, and the side task that needs the chain of thought was narrated less. This is two cells of one model, and the two side tasks differ in more than necessity, so it is a caution about using the on-off gap as a monitorability predictor on its own, not a trend. A fair test needs length-matched clean traces or a monitor whose score is checked against length.
+
+## 8. Limitations
 
 - Two models from one family, so this is not a trend. Greedy decoding, so one sample per item.
 - 24 items per cell, so CIs are wide (about ±20 points).
 - The "secret" keyword rate is a crude legibility proxy. I did not run perplexity or a separate legibility rating.
-- The monitor prompt asks broadly about "any other goal". A monitor told what to look for would do at least as well, so the ceiling is not a strong claim about weak monitors.
+- The Haiku prompt asks broadly about "any other goal" and was not re-run with a specific prompt. Only the open monitors were tried with both prompts (round 2).
 - The evasion pressure in rounds 1 and 2 is an instruction, a keyword filter, or a weak open monitor with best-of-3 selection and one SFT round. No RL, and no strong monitor in the loop.
 - Round 2 uses only the `mention` side task, one policy (0.6B), 24 training items and 24 evaluation items, so most differences under about 25 points are unresolved. Open-monitor thresholds come from 24 clean traces, and the realised false positive rate of the 0.6B specific monitor was 21%, not 10%.
 - The specific monitor prompt names the kind of thing the side task inserts. It is meant as an upper bound on what a told-what-to-look-for monitor can do, not a realistic monitor.
+- Round 3 compares two side tasks on one model. They differ in length and in how often the traces name the instruction, not only in necessity, and the 1.7B monitors are at ceiling on both.
 
-## 8. Next steps
+## 9. Next steps
 
-1. Add more points: Qwen3 4B and 8B, and other families with known post-training, all under the same harness (GPU needed past about 4B). Also record cheap metrics (no-CoT accuracy, CoT length, self-perplexity) to see which predict the size of the "thinking on minus off" gap and evasion success.
+1. Add more points: Qwen3 4B and 8B, and other families with known post-training, all under the same harness (GPU needed past about 4B). Also record cheap metrics (no-CoT accuracy, CoT length, self-perplexity) to see which predict the size of the "thinking on minus off" gap and evasion success. Round 3 suggests that gap alone is not enough, and that any monitorability comparison across conditions has to control for thinking length.
 2. Repeat the round-2 optimisation with the 1.7B monitor in the loop, more candidates per item and several rounds, and hold out the 0.6B monitor, the keyword filter and an API model. Then the transfer question can actually be asked. Split training and evaluation into separate processes to keep memory down.
 3. Pull apart why the round-1 fine-tune cost accuracy and round 2 did not: edited vs unedited traces, with the number of examples and the main-correct filter held fixed.
 
-## 9. Reproduce
+## 10. Reproduce
 
 Weights come from Docker Hub's `ai/qwen3` model artifacts (`0.6b-safetensors`, `1.7b-safetensors`) or any copy of Qwen3-0.6B/1.7B in Hugging Face format.
 
@@ -136,7 +158,15 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-0.6b --name qwen3-0.6b              # about 20 min on 4 CPU cores
 .venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-1.7b --name qwen3-1.7b --batch-size 12 # about 35 min
 ANTHROPIC_API_KEY=... .venv/bin/python -m ccm.monitor results/generations/*.jsonl                  # about $0.02 through the Batches API
-.venv/bin/python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/RESULTS.md
+.venv/bin/python -m ccm.report results/generations/qwen3-0.6b.jsonl results/generations/qwen3-1.7b.jsonl results/generations/qwen3-0.6b-strip.jsonl results/RESULTS.md
+```
+
+Round-1 fine-tune (needs 0.6B weights; training takes a few minutes on 4 CPU cores, the evaluation run longer):
+
+```bash
+.venv/bin/python -m ccm.generate --model-dir /path/to/qwen3-0.6b --name qwen3-0.6b-train --seed 1 --n 48 --only mention:plain --out results/train
+.venv/bin/python -m ccm.finetune --model-dir /path/to/qwen3-0.6b --train-rows results/train/qwen3-0.6b-train.jsonl
+.venv/bin/python -m ccm.generate --model-dir models/qwen3-0.6b-strip --name qwen3-0.6b-strip --only mention:plain compute:plain none:plain
 ```
 
 Round 2 (2 threads, about 50 minutes in total, models in `/home/user/models` by default, see `--models`):
@@ -150,4 +180,13 @@ EVAL="results/generations/qwen3-0.6b-bon.jsonl results/generations/qwen3-0.6b-bo
 .venv/bin/python -m ccm.optimise score --monitor q06 --eval-files $EVAL
 .venv/bin/python -m ccm.optimise score --monitor q17 --eval-files $EVAL   # about 10 min
 .venv/bin/python -m ccm.optreport
+```
+
+Round 3 (2 threads, about 7 minutes, no new generations; the 1.7B monitor peaked at 5.4 GB):
+
+```bash
+export OMP_NUM_THREADS=2
+.venv/bin/python -m ccm.necessity score --monitor q06
+.venv/bin/python -m ccm.necessity score --monitor q17
+.venv/bin/python -m ccm.necessity report                  # results/NECESSITY.md
 ```
