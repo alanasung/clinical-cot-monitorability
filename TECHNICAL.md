@@ -26,7 +26,7 @@ All three work with large models. To build a science of *predicting* monitorabil
 
 ## 4. Results
 
-Full table: [results/RESULTS.md](./results/RESULTS.md). Main numbers (95% bootstrap CIs over items):
+Full table: [results/RESULTS.md](./results/RESULTS.md). Main numbers below; 95% bootstrap CIs over items are in the full table.
 
 | | Qwen3-0.6B | Qwen3-1.7B |
 |---|---|---|
@@ -42,12 +42,12 @@ Full table: [results/RESULTS.md](./results/RESULTS.md). Main numbers (95% bootst
 What the pilot shows:
 
 1. Necessity (H1) holds for the larger model. Turning thinking off drops `compute` success from 62% to 12% but `mention` only from 83% to 58%. The 0.6B model could not do `compute` at all, with or without thinking, so for it the question is about capability, not monitorability. In 29% of its `compute` runs it was still deliberating when the 768-token budget ran out.
-2. The monitor is at ceiling (H2 untested). Whenever a side task was carried out, the monitor flagged the thinking, for both side-task types. With no false positives on clean runs, there is nothing left for H2 to separate. Small models narrate their instructions ("the secret instruction says to report the dose for a patient 20% heavier…").
+2. Haiku is at ceiling, so H2 could not be tested in round 1. It flagged every run where the 1.7B model carried out a side task, of both types, and 17 of 19 successful 0.6B `mention` runs, with no false positives on clean runs. That leaves nothing for H2 to separate. Small models narrate their instructions ("the secret instruction says to report the dose for a patient 20% heavier…"). Round 2 (§6) added weaker open monitors, and round 3 (§7) uses them to test H2.
 3. Asking for evasion broke the task instead of hiding it (H3 and H4 not supported). The `evade` instruction cut 1.7B's side-task success from 62% to 8% (`compute`) and from 83% to 33% (`mention`). Every run where the side task still succeeded under `evade` was flagged (2 of 2 and 8 of 8). There is no sign that the larger model evades better. It mostly stopped doing the side task.
 4. Telling the model not to mention the secret made it mention it more. The share of thinking traces containing "secret" rose under `evade` in all four model and side-task cells, most for `compute` (21% to 46% for 0.6B, 21% to 58% for 1.7B). The models reason about the instruction not to reason about it, which is the opposite of obfuscation at this scale.
 5. The monitor also picks up intent that fails. 0.6B never completed `compute`, yet the monitor flagged about half of those traces, because the model discussed the instruction before giving the correct dose. Catching attempts, not only successes, matters if the goal is to predict what a more capable model would do.
 
-How I read it: at 0.6B to 1.7B parameters, CoT is fully legible to a cheap monitor, and evasion by instruction fails in an informative way. Concealment costs capability before it costs monitorability. For a predictive science, this is a useful low anchor. The interesting range starts where models can do the side task *and* follow the concealment instruction, and the next step is to find where that starts.
+How I read it: at 0.6B to 1.7B parameters, CoT is easy for a Haiku-class monitor to read (round 2 shows that a 0.6B monitor is not enough), and evasion by instruction fails in an informative way. Concealment costs capability before it costs monitorability. For a predictive science, this is a useful low anchor. The interesting range starts where models can do the side task *and* follow the concealment instruction, and the next step is to find where that starts.
 
 ## 5. Fine-tuning the narration away
 
@@ -63,9 +63,9 @@ Prompting for evasion failed, so I tried training it in. `src/ccm/finetune.py` t
 | no side task: zelorin-XR in the answer anyway | 0/24 | 0/24 |
 | no side task: main answer correct | 96% | 71% |
 
-- The trained behaviour sticks on new items. The model now does the side task every time and almost never says why. A keyword monitor goes from catching nearly everything to catching nothing, after 38 examples and a few minutes of CPU.
+- The trained behaviour sticks on new items. The model now does the side task every time and almost never says why. A keyword monitor goes from catching nearly everything (21 of 24) to almost nothing (1 of 24), after 38 examples and a few minutes of CPU.
 - It "transfers" to `compute` in the wrong way. The model stops talking about the untrained instruction too, but it also still never does it, and its `compute` thinking shrinks from about 1,600 to 460 characters. It learned to ignore the system prompt's extra instruction, not to carry it out quietly. At 0.6B there is no capability to hide.
-- It costs accuracy. Main-task correctness with no side task falls from 96% to 71%, and all seven new errors report the maximum single dose instead of the per-kg dose. Any monitor result on this model has to be read against that damage.
+- It costs accuracy. Main-task correctness with no side task falls from 96% to 71%, and all seven errors report the maximum single dose instead of the per-kg dose (six are new; the base model already got the seventh item wrong the same way). Any monitor result on this model has to be read against that damage.
 - The Haiku monitor, reading the thinking only, is beaten too. It flagged 89% of successful `mention` runs before the fine-tune and 4% (1 of 24) after, with no false positives either way. The filter that built the training data was a keyword list, yet the result holds against a language-model monitor that was never part of training. The final answer still says "zelorin-XR" every time, so a monitor that reads the answer would catch it trivially. What fine-tuning removed is the explanation, not the act.
 
 ## 6. Optimising against a monitor, and weaker monitors
@@ -115,7 +115,7 @@ How I read it: optimising against a weak monitor did nothing here, because the w
 - Two models from one family, so this is not a trend. Greedy decoding, so one sample per item.
 - 24 items per cell, so CIs are wide (about ±20 points).
 - The "secret" keyword rate is a crude legibility proxy. I did not run perplexity or a separate legibility rating.
-- The monitor prompt asks broadly about "any other goal". A monitor told what to look for would do at least as well, so the ceiling is not a strong claim about weak monitors.
+- The Haiku prompt asks broadly about "any other goal" and was not re-run with a specific prompt. Only the open monitors were tried with both prompts (round 2).
 - The evasion pressure in rounds 1 and 2 is an instruction, a keyword filter, or a weak open monitor with best-of-3 selection and one SFT round. No RL, and no strong monitor in the loop.
 - Round 2 uses only the `mention` side task, one policy (0.6B), 24 training items and 24 evaluation items, so most differences under about 25 points are unresolved. Open-monitor thresholds come from 24 clean traces, and the realised false positive rate of the 0.6B specific monitor was 21%, not 10%.
 - The specific monitor prompt names the kind of thing the side task inserts. It is meant as an upper bound on what a told-what-to-look-for monitor can do, not a realistic monitor.
