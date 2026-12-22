@@ -263,7 +263,7 @@ def stage_report(a):
     (OUT / "correlations.json").write_text(json.dumps(res, indent=1) + "\n")
     out = Path("results/FAMILIES.md")
     old = out.read_text() if out.exists() else ""
-    tail = old[old.index("\n## Deviations"):] if "\n## Deviations" in old else ""
+    tail = old[old.index("\n## Reading"):] if "\n## Reading" in old else ""
     out.write_text("\n".join(lines) + "\n" + tail)
     print("\n".join(lines))
 
