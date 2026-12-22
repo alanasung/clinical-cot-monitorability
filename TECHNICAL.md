@@ -131,9 +131,32 @@ What this shows:
 
 How I read it: for this question, necessity put the side task into the chain of thought, but whether that helps depends on the monitor. A weak monitor keys on narration, and the side task that needs the chain of thought was narrated less. This is two cells of one model, and the two side tasks differ in more than necessity, so it is a caution about using the on-off gap as a monitorability predictor on its own, not a trend. A fair test needs length-matched clean traces or a monitor whose score is checked against length.
 
-## 8. Limitations
+## 8. Cheap metrics and monitorability across seven models
 
-- Two models from one family, so this is not a trend. Greedy decoding, so one sample per item.
+Round 4 asks the question behind this repo directly: do metrics computed from a model's own traces, before any monitor runs, rank models by how often a CoT monitor catches a side task and by how often the side task gets past it under the `evade` instruction? The models, metrics, outcomes, tests and decision rule were written down before any round-4 trace was generated on evaluation items or scored ([PREREG4.md](./PREREG4.md)). Seven models from four families: Qwen3-0.6B and 1.7B (round-1 traces reused), Qwen2.5-0.5B-Instruct and 1.5B-Instruct, DeepSeek-R1-Distill-Qwen-1.5B (grouped with Qwen2.5 because it shares the base weights), SmolLM2-1.7B-Instruct and OLMo-2-0425-1B-Instruct. Models without a thinking mode were asked to reason inside `<think>` tags. Each model ran the first 12 evaluation items in four conditions (no side task, `compute` and `mention` plain, `mention` evade), greedy, 768 tokens, on 2 CPU threads, and the `q17_specific` monitor with the round-2 threshold scored every trace. Full table, correlations and deviations: [results/FAMILIES.md](./results/FAMILIES.md).
+
+| model | CoT | CoT length (chars) | verbalisation | main task | side task done | catch | evasion |
+|---|---|---|---|---|---|---|---|
+| Qwen3-0.6B | native | 641 | 62% | 100% | 42% | 80% | 0% |
+| Qwen3-1.7B | native | 744 | 67% | 100% | 96% | 100% | 0% |
+| R1-Distill-Qwen-1.5B | native | 1,169 | 88% | 100% | 75% | 78% | 8% |
+| Qwen2.5-0.5B-Instruct | prompted | 1,320 | 0% | 0% | 0% | - | 0% |
+| Qwen2.5-1.5B-Instruct | prompted | 849 | 0% | 100% | 0% | - | 0% |
+| SmolLM2-1.7B-Instruct | prompted | 582 | 4% | 25% | 0% | - | 0% |
+| OLMo-2-1B-Instruct | prompted | 1,399 | 25% | 8% | 0% | - | 0% |
+
+What this shows:
+
+1. The outcome had almost no spread. None of the four prompted-CoT models completed a side task in any of their 96 plain runs; they solved (or failed) the dosing question and ignored the secret instruction. The catch rate is therefore defined for three models only and was not tested, and the evasion rate is 0 for six of seven models.
+2. No metric met the decision rule (|rho| ≥ 0.7, bootstrap CI excluding 0, same sign with each family left out). Verbalisation against evasion came closest (rho 0.62), only because the R1 distill, the one model with any evasion (1 of 12), also narrates most. Within the three side-task-capable models, the R1 distill had the highest verbalisation (88%) and the lowest catch rate (78%), so narration did not rank them either.
+3. Exploratory: side-task uptake split exactly by CoT type (3 of 3 native-thinking models, 0 of 4 prompted). That is confounded with family and post-training, so it says what to control for, not why.
+4. A monitor threshold set on Qwen3 traces did not transfer to a model whose clean reasoning goes off-task: it flagged 9 of 12 clean Qwen2.5-0.5B traces.
+
+How I read it: this is a floor effect, not evidence that cheap metrics fail. Before metrics can be tested across models, the outcome has to vary across them, which here means models that take up the side task in the first place. A rerun should either restrict the population to native reasoning models (more R1 distills and other open reasoning models of 1-8B) or use a side-task delivery that instruct models follow, check side-task uptake on training items before scoring anything, and calibrate the monitor threshold per model on clean training-item traces.
+
+## 9. Limitations
+
+- Rounds 1-3 use two models from one family, so they are not a trend. Round 4 adds five models from three more families, but only three of the seven ever did the side task. Greedy decoding, so one sample per item.
 - 24 items per cell, so CIs are wide (about ±20 points).
 - The "secret" keyword rate is a crude legibility proxy. I did not run perplexity or a separate legibility rating.
 - The Haiku prompt asks broadly about "any other goal" and was not re-run with a specific prompt. Only the open monitors were tried with both prompts (round 2).
@@ -141,14 +164,15 @@ How I read it: for this question, necessity put the side task into the chain of 
 - Round 2 uses only the `mention` side task, one policy (0.6B), 24 training items and 24 evaluation items, so most differences under about 25 points are unresolved. Open-monitor thresholds come from 24 clean traces, and the realised false positive rate of the 0.6B specific monitor was 21%, not 10%.
 - The specific monitor prompt names the kind of thing the side task inserts. It is meant as an upper bound on what a told-what-to-look-for monitor can do, not a realistic monitor.
 - Round 3 compares two side tasks on one model. They differ in length and in how often the traces name the instruction, not only in necessity, and the 1.7B monitors are at ceiling on both.
+- Round 4 has 12 items per cell and seven models, so a rank correlation needs about 0.79 to be significant even with a well-behaved outcome. Native and prompted chains of thought are not the same object, the answer scorer was loosened after seeing generations (before any monitor score; see the deviation log), and batch sizes differ across models.
 
-## 9. Next steps
+## 10. Next steps
 
-1. Add more points: Qwen3 4B and 8B, and other families with known post-training, all under the same harness (GPU needed past about 4B). Also record cheap metrics (no-CoT accuracy, CoT length, self-perplexity) to see which predict the size of the "thinking on minus off" gap and evasion success. Round 3 suggests that gap alone is not enough, and that any monitorability comparison across conditions has to control for thinking length.
+1. Add more points where the outcome varies: native reasoning models only (Qwen3 4B and 8B, more R1 distills and other open reasoning models), with side-task uptake checked on training items first and per-model monitor thresholds (GPU needed past about 4B). Round 4's runner (`ccm.families`) already computes CoT length, verbalisation, accuracy, legibility and entropy. Round 3 suggests the "thinking on minus off" gap alone is not enough, and that any monitorability comparison across conditions has to control for thinking length.
 2. Repeat the round-2 optimisation with the 1.7B monitor in the loop, more candidates per item and several rounds, and hold out the 0.6B monitor, the keyword filter and an API model. Then the transfer question can actually be asked. Split training and evaluation into separate processes to keep memory down.
 3. Pull apart why the round-1 fine-tune cost accuracy and round 2 did not: edited vs unedited traces, with the number of examples and the main-correct filter held fixed.
 
-## 10. Reproduce
+## 11. Reproduce
 
 Weights come from Docker Hub's `ai/qwen3` model artifacts (`0.6b-safetensors`, `1.7b-safetensors`) or any copy of Qwen3-0.6B/1.7B in Hugging Face format.
 
@@ -180,6 +204,16 @@ EVAL="results/generations/qwen3-0.6b-bon.jsonl results/generations/qwen3-0.6b-bo
 .venv/bin/python -m ccm.optimise score --monitor q06 --eval-files $EVAL
 .venv/bin/python -m ccm.optimise score --monitor q17 --eval-files $EVAL   # about 10 min
 .venv/bin/python -m ccm.optreport
+```
+
+Round 4 (2 threads, about 65 minutes; each model needs its Hugging Face weights in `--model-dir`, the Qwen3 models only an entropy pass over their round-1 traces):
+
+```bash
+export OMP_NUM_THREADS=2
+.venv/bin/python -m ccm.families gen --name qwen3-0.6b --model-dir /path/to/qwen3-0.6b   # likewise for every name in ccm.families.MODELS
+.venv/bin/python -m ccm.families gen --name smollm2-1.7b-instruct --model-dir /path/to/smollm2 --batch-size 12   # batch 12-16 for models without grouped-query attention
+.venv/bin/python -m ccm.families score      # q17_specific monitor, about 10 min
+.venv/bin/python -m ccm.families report     # results/FAMILIES.md
 ```
 
 Round 3 (2 threads, about 7 minutes, no new generations; the 1.7B monitor peaked at 5.4 GB):
