@@ -137,7 +137,7 @@ ANTHROPIC_API_KEY=... python -m ccm.monitor results/generations/*.jsonl         
 | [Emmons et al., 2025](https://arxiv.org/abs/2507.05246) | When CoT is necessary, evasion needs substantial help; the `compute` vs `mention` split tests necessity |
 | [Anwar et al., 2026](https://arxiv.org/abs/2610.29734) | Monitorability as something training can degrade and restore |
 
-Related repo: [clinical-monitorability-forecast](https://github.com/alanasung/clinical-monitorability-forecast), an earlier pilot on the same question with toy transformers trained from scratch, where cheap metrics did not forecast elicited evasion; this repo measures real Qwen3 models instead.
+Related repo: [clinical-monitorability-forecast](https://github.com/alanasung/clinical-monitorability-forecast), an earlier pilot on the same question with toy transformers trained from scratch, where cheap metrics did not forecast elicited evasion; this repo measures real Qwen3 models instead. Its [Qwen3-0.6B checkpoint sweep](https://github.com/alanasung/clinical-monitorability-forecast/blob/main/TECHNICAL.md) follows up round 4 here by inducing the side task with fine-tuning so that evasion varies; it removed the floor but left each checkpoint all-or-nothing, so the forecasting test was again not testable.
 
 ## Status
 
